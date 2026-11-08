@@ -1,0 +1,20 @@
+{
+  "fit_accuracy": 0.0,
+  "correct": 0,
+  "total": 2,
+  "mean_confidence": 0.25468355417251587,
+  "results": [
+    {
+      "filename": "a7e6c2a3d20546ba8485ea3f9c5f317f.jpg",
+      "confirmed_label": "Strawberry___Leaf_scorch",
+      "predicted_label": "Strawberry___healthy",
+      "correct": false
+    },
+    {
+      "filename": "34396827781947ce9450c128be4738d9.jpg",
+      "confirmed_label": "Strawberry___healthy",
+      "predicted_label": "Raspberry___healthy",
+      "correct": false
+    }
+  ]
+}

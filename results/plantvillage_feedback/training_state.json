@@ -1,0 +1,89 @@
+{
+  "phase": "complete",
+  "percent": 100,
+  "message": "Fine-tuning and evaluation finished.",
+  "dataset": "feedback",
+  "resume": false,
+  "test_metrics": {
+    "test_accuracy": 0.9887116564417178,
+    "test_macro_f1": 0.9857914377739257,
+    "test_loss": 0.036045281663708434,
+    "mean_confidence": 0.9878098002240702,
+    "images": 8150
+  },
+  "external_metrics": null,
+  "feedback_metrics": {
+    "fit_accuracy": 0.0,
+    "correct": 0,
+    "total": 2,
+    "mean_confidence": 0.25468355417251587,
+    "results": [
+      {
+        "filename": "a7e6c2a3d20546ba8485ea3f9c5f317f.jpg",
+        "confirmed_label": "Strawberry___Leaf_scorch",
+        "predicted_label": "Strawberry___healthy",
+        "correct": false
+      },
+      {
+        "filename": "34396827781947ce9450c128be4738d9.jpg",
+        "confirmed_label": "Strawberry___healthy",
+        "predicted_label": "Raspberry___healthy",
+        "correct": false
+      }
+    ]
+  },
+  "source_images": 2,
+  "feedback_images": 2,
+  "plantdoc_images": 0,
+  "epochs": 1,
+  "metrics_history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.16283803836407515,
+      "train_accuracy": 0.9620560608689187,
+      "validation_loss": 0.03930998044665408,
+      "validation_accuracy": 0.9868485742379548,
+      "validation_macro_f1": 0.9836586017369593,
+      "validation_confidence": 0.9867898477800008,
+      "external_validation_loss": null,
+      "external_validation_accuracy": null,
+      "external_validation_macro_f1": null,
+      "external_validation_confidence": null,
+      "selection_loss": 0.03930998044665408
+    }
+  ],
+  "checkpoint_epochs": [
+    1
+  ],
+  "validation_accuracy": 0.9868485742379548,
+  "validation_loss": 0.03930998044665408,
+  "validation_confidence": 0.9867898477800008,
+  "updated_at": "2026-10-22T09:41:53.250286+00:00",
+  "source_classes": [],
+  "plantdoc_split_counts": {},
+  "train_images": 40349,
+  "validation_images": 8136,
+  "external_validation_images": 0,
+  "test_images": 8150,
+  "external_test_images": 0,
+  "epoch": 1,
+  "batch": 316,
+  "batches": 316,
+  "checkpoint_epoch": 1,
+  "checkpoint": "/home/student/PlantDiseaseProject/results/plantvillage_feedback/resnet18/best.pt",
+  "current_loss": 0.3040573000907898,
+  "train_loss": 0.16283803836407515,
+  "train_accuracy": 0.9620560608689187,
+  "can_resume": true,
+  "checkpoint_dataset": "plantdoc",
+  "external_validation_metrics": null,
+  "selection_loss": 0.03930998044665408,
+  "ingested_images": 2,
+  "original_validation_metrics": {
+    "loss": 0.03930998044665408,
+    "accuracy": 0.9868485742379548,
+    "macro_f1": 0.9836586017369593,
+    "mean_confidence": 0.9867898477800008,
+    "images": 8136
+  }
+}

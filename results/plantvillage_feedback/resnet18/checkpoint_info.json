@@ -1,0 +1,7 @@
+{
+  "available": true,
+  "epoch": 1,
+  "dataset": "feedback",
+  "path": "/home/student/PlantDiseaseProject/results/plantvillage_feedback/resnet18/last.pt",
+  "saved_at": 1792662106.6511562
+}

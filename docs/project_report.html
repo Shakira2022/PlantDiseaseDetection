@@ -1,0 +1,654 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@page { size: A4; margin: 18mm 16mm 18mm 16mm; }
+body { font: 10.5pt Arial, sans-serif; line-height: 1.38; color: #1c2430; }
+h1 { font-size: 23pt; } h2 { font-size: 15pt; margin-top: 12pt; }
+table { border-collapse: collapse; width: 100%; font-size: 8pt; }
+th, td { border: 1px solid #adb8c4; padding: 3px 5px; vertical-align: top; }
+th { background: #e9eef4; } img { max-width: 100%; max-height: 235mm; object-fit: contain; }
+.page-break { break-before: page; page-break-before: always; height: 1px; }
+</style></head><body><h1>Plant Leaf Disease Classification with Deep Learning</h1>
+<p><strong>ITRI626 Practical Project</strong><br />
+<strong>Group members:</strong> [Add the names of all three members]<br />
+<strong>Date:</strong> 19 October 2026</p>
+<h2>Abstract</h2>
+<p>This project compares three image-classification families on 38 PlantVillage crop and health-condition classes: a small custom convolutional neural network (CNN), ImageNet-pretrained ResNet-18, and ImageNet-pretrained MobileNetV3 Small. We prepared 54,305 color images, excluded 21 byte-identical duplicates, grouped related images before a seeded 70/15/15 train/validation/test split, and evaluated all models on the same held-out test set. Because the available machine has no GPU, the run used a seeded, per-class 10% subset of training images (3,801 images), 64×64 inputs, and five epochs. ResNet-18 performed best, with 85.1% test accuracy and 0.811 macro F1. These are preliminary results on controlled-background images and a constrained training setup; they should not be interpreted as evidence of field performance.</p>
+<div class="page-break"></div>
+
+<h2>1. Introduction and problem definition</h2>
+<p>Plant diseases can reduce crop yield and quality. This project studies whether a leaf image can be classified into one of the dataset's 38 plant-condition categories. The input is an RGB leaf photograph; the output is exactly one folder-defined class, combining a crop name and a health or disease label. The intended value is an image-classification baseline for agricultural decision support. It is not a clinical or field diagnostic system, and the dataset's uniform backgrounds limit real-world claims.</p>
+<p>The project compares a compact CNN trained from scratch with two different pretrained convolutional model families. All three models use the same data partitions and test set. Model choice is based on validation loss; the held-out test set is used only for final evaluation.</p>
+<h2>2. Dataset source, classes, and use conditions</h2>
+<p>The local folder contains the PlantVillage <code>color</code> subset and its 38 class directories. The dataset is attributed to Mohanty, Hughes, and Salathé (2016), whose work introduced image-based plant-disease classification from the PlantVillage collection. The dataset is publicly mirrored at <a href="https://www.kaggle.com/datasets/abdallahalidev/plantvillage-dataset">the PlantVillage Kaggle listing</a> and in <a href="https://github.com/spMohanty/PlantVillage-Dataset">the original project repository</a>.</p>
+<p>The local download did not retain its URL, version, or licence file, so we cannot establish which mirror supplied these exact files. The Kaggle listing currently states CC BY-NC-SA 4.0; other mirrors identify different terms. This report records that uncertainty rather than treating one mirror's licence as confirmed. Before redistribution, confirm the original download source, licence, attribution, non-commercial restrictions, and share-alike conditions for the actual copy. The project uses the data for coursework and cites the original dataset paper: D. P. Hughes and M. Salathé, “An open access repository of images on plant health to enable the development of mobile disease diagnostics” (2015), and S. P. Mohanty, D. P. Hughes, and M. Salathé, “Using Deep Learning for Image-Based Plant Disease Detection,” <em>Frontiers in Plant Science</em> 7 (2016), <a href="https://doi.org/10.3389/fpls.2016.01419">doi:10.3389/fpls.2016.01419</a>.</p>
+<p>The class definitions are the 38 supplied crop/disease folder names. We retained all classes so healthy and diseased categories across the represented crops remain in scope. Labels were read from folder names and checked for a consistent one-folder/one-label structure. No label was changed. The files do not provide expert re-annotations; visual disease labels have not been independently verified by a plant pathologist. No images involving people or sensitive records are used.</p>
+<div class="page-break"></div>
+
+<h2>3. Data cleaning, imbalance, and leakage prevention</h2>
+<p>The color subset contained 54,305 files before cleaning. The script confirmed that image files could be decoded while producing difference hashes. It removed 21 byte-identical copies; it found no unreadable images. No irrelevant or uncertain-label images were flagged automatically, and folder-derived labels were preserved. The cleaning decisions are listed in <code>data/legacy_splits/plantvillage_color_audited/excluded_files.csv</code>.</p>
+<p>Counts varied from 152 images in <code>Potato___healthy</code> to 5507 in <code>Orange___Haunglongbing_(Citrus_greening)</code> (about 36.2:1), so the dataset is imbalanced. Training used class-weighted cross-entropy, with weights calculated from the sampled training data. We did not rebalance validation or test data.</p>
+<p>To reduce leakage, only the color representation was used. The split script keeps files with a shared PlantVillage UUID, an identical SHA-256 hash, or a difference-hash Hamming distance of at most four in the same connected group. These groups are assigned as a unit with seed 42 using a class-aware allocation close to 70/15/15. The method captures known UUID identity and exact/visually near-identical images; its perceptual-hash threshold is a heuristic, so it cannot guarantee detection of every semantic related-image pair. The split manifest records every file, class, group, split, UUID, and hash.</p>
+<p>After cleaning, 54,284 images were partitioned: 37,998 train, 8,136 validation, and 8,150 test. The class distribution is recorded below and in <code>class_counts.csv</code>.</p>
+<table>
+<thead>
+<tr>
+  <th>Class label</th>
+  <th style="text-align:right">Before cleaning</th>
+  <th style="text-align:right">After cleaning</th>
+  <th style="text-align:right">Train</th>
+  <th style="text-align:right">Validation</th>
+  <th style="text-align:right">Test</th>
+  <th style="text-align:right">ResNet precision</th>
+  <th style="text-align:right">ResNet recall</th>
+  <th style="text-align:right">ResNet F1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Apple___Apple_scab</td>
+  <td style="text-align:right">630</td>
+  <td style="text-align:right">630</td>
+  <td style="text-align:right">441</td>
+  <td style="text-align:right">94</td>
+  <td style="text-align:right">95</td>
+  <td style="text-align:right">0.653</td>
+  <td style="text-align:right">0.695</td>
+  <td style="text-align:right">0.673</td>
+</tr>
+<tr>
+  <td>Apple___Black_rot</td>
+  <td style="text-align:right">621</td>
+  <td style="text-align:right">621</td>
+  <td style="text-align:right">435</td>
+  <td style="text-align:right">93</td>
+  <td style="text-align:right">93</td>
+  <td style="text-align:right">0.852</td>
+  <td style="text-align:right">0.806</td>
+  <td style="text-align:right">0.829</td>
+</tr>
+<tr>
+  <td>Apple___Cedar_apple_rust</td>
+  <td style="text-align:right">275</td>
+  <td style="text-align:right">275</td>
+  <td style="text-align:right">193</td>
+  <td style="text-align:right">41</td>
+  <td style="text-align:right">41</td>
+  <td style="text-align:right">0.625</td>
+  <td style="text-align:right">0.610</td>
+  <td style="text-align:right">0.617</td>
+</tr>
+<tr>
+  <td>Apple___healthy</td>
+  <td style="text-align:right">1645</td>
+  <td style="text-align:right">1638</td>
+  <td style="text-align:right">1146</td>
+  <td style="text-align:right">246</td>
+  <td style="text-align:right">246</td>
+  <td style="text-align:right">0.831</td>
+  <td style="text-align:right">0.841</td>
+  <td style="text-align:right">0.836</td>
+</tr>
+<tr>
+  <td>Blueberry___healthy</td>
+  <td style="text-align:right">1502</td>
+  <td style="text-align:right">1502</td>
+  <td style="text-align:right">1052</td>
+  <td style="text-align:right">225</td>
+  <td style="text-align:right">225</td>
+  <td style="text-align:right">0.812</td>
+  <td style="text-align:right">0.978</td>
+  <td style="text-align:right">0.887</td>
+</tr>
+<tr>
+  <td>Cherry_(including_sour)___Powdery_mildew</td>
+  <td style="text-align:right">1052</td>
+  <td style="text-align:right">1052</td>
+  <td style="text-align:right">736</td>
+  <td style="text-align:right">158</td>
+  <td style="text-align:right">158</td>
+  <td style="text-align:right">0.966</td>
+  <td style="text-align:right">0.905</td>
+  <td style="text-align:right">0.935</td>
+</tr>
+<tr>
+  <td>Cherry_(including_sour)___healthy</td>
+  <td style="text-align:right">854</td>
+  <td style="text-align:right">854</td>
+  <td style="text-align:right">598</td>
+  <td style="text-align:right">128</td>
+  <td style="text-align:right">128</td>
+  <td style="text-align:right">0.899</td>
+  <td style="text-align:right">0.906</td>
+  <td style="text-align:right">0.903</td>
+</tr>
+<tr>
+  <td>Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot</td>
+  <td style="text-align:right">513</td>
+  <td style="text-align:right">513</td>
+  <td style="text-align:right">359</td>
+  <td style="text-align:right">77</td>
+  <td style="text-align:right">77</td>
+  <td style="text-align:right">0.596</td>
+  <td style="text-align:right">0.727</td>
+  <td style="text-align:right">0.655</td>
+</tr>
+<tr>
+  <td>Corn_(maize)__<em>Common_rust</em></td>
+  <td style="text-align:right">1192</td>
+  <td style="text-align:right">1192</td>
+  <td style="text-align:right">834</td>
+  <td style="text-align:right">179</td>
+  <td style="text-align:right">179</td>
+  <td style="text-align:right">0.973</td>
+  <td style="text-align:right">0.989</td>
+  <td style="text-align:right">0.981</td>
+</tr>
+<tr>
+  <td>Corn_(maize)___Northern_Leaf_Blight</td>
+  <td style="text-align:right">985</td>
+  <td style="text-align:right">985</td>
+  <td style="text-align:right">689</td>
+  <td style="text-align:right">148</td>
+  <td style="text-align:right">148</td>
+  <td style="text-align:right">0.824</td>
+  <td style="text-align:right">0.730</td>
+  <td style="text-align:right">0.774</td>
+</tr>
+<tr>
+  <td>Corn_(maize)___healthy</td>
+  <td style="text-align:right">1162</td>
+  <td style="text-align:right">1162</td>
+  <td style="text-align:right">814</td>
+  <td style="text-align:right">174</td>
+  <td style="text-align:right">174</td>
+  <td style="text-align:right">0.972</td>
+  <td style="text-align:right">1.000</td>
+  <td style="text-align:right">0.986</td>
+</tr>
+<tr>
+  <td>Grape___Black_rot</td>
+  <td style="text-align:right">1180</td>
+  <td style="text-align:right">1180</td>
+  <td style="text-align:right">826</td>
+  <td style="text-align:right">177</td>
+  <td style="text-align:right">177</td>
+  <td style="text-align:right">0.731</td>
+  <td style="text-align:right">0.893</td>
+  <td style="text-align:right">0.804</td>
+</tr>
+<tr>
+  <td>Grape___Esca_(Black_Measles)</td>
+  <td style="text-align:right">1383</td>
+  <td style="text-align:right">1383</td>
+  <td style="text-align:right">968</td>
+  <td style="text-align:right">207</td>
+  <td style="text-align:right">208</td>
+  <td style="text-align:right">0.892</td>
+  <td style="text-align:right">0.798</td>
+  <td style="text-align:right">0.843</td>
+</tr>
+<tr>
+  <td>Grape___Leaf_blight_(Isariopsis_Leaf_Spot)</td>
+  <td style="text-align:right">1076</td>
+  <td style="text-align:right">1076</td>
+  <td style="text-align:right">753</td>
+  <td style="text-align:right">161</td>
+  <td style="text-align:right">162</td>
+  <td style="text-align:right">0.942</td>
+  <td style="text-align:right">0.901</td>
+  <td style="text-align:right">0.921</td>
+</tr>
+<tr>
+  <td>Grape___healthy</td>
+  <td style="text-align:right">423</td>
+  <td style="text-align:right">423</td>
+  <td style="text-align:right">296</td>
+  <td style="text-align:right">63</td>
+  <td style="text-align:right">64</td>
+  <td style="text-align:right">0.884</td>
+  <td style="text-align:right">0.953</td>
+  <td style="text-align:right">0.917</td>
+</tr>
+<tr>
+  <td>Orange___Haunglongbing_(Citrus_greening)</td>
+  <td style="text-align:right">5507</td>
+  <td style="text-align:right">5507</td>
+  <td style="text-align:right">3855</td>
+  <td style="text-align:right">826</td>
+  <td style="text-align:right">826</td>
+  <td style="text-align:right">0.982</td>
+  <td style="text-align:right">0.983</td>
+  <td style="text-align:right">0.982</td>
+</tr>
+<tr>
+  <td>Peach___Bacterial_spot</td>
+  <td style="text-align:right">2297</td>
+  <td style="text-align:right">2297</td>
+  <td style="text-align:right">1608</td>
+  <td style="text-align:right">344</td>
+  <td style="text-align:right">345</td>
+  <td style="text-align:right">0.970</td>
+  <td style="text-align:right">0.852</td>
+  <td style="text-align:right">0.907</td>
+</tr>
+<tr>
+  <td>Peach___healthy</td>
+  <td style="text-align:right">360</td>
+  <td style="text-align:right">360</td>
+  <td style="text-align:right">252</td>
+  <td style="text-align:right">54</td>
+  <td style="text-align:right">54</td>
+  <td style="text-align:right">0.718</td>
+  <td style="text-align:right">0.944</td>
+  <td style="text-align:right">0.816</td>
+</tr>
+<tr>
+  <td>Pepper,_bell___Bacterial_spot</td>
+  <td style="text-align:right">997</td>
+  <td style="text-align:right">997</td>
+  <td style="text-align:right">698</td>
+  <td style="text-align:right">149</td>
+  <td style="text-align:right">150</td>
+  <td style="text-align:right">0.751</td>
+  <td style="text-align:right">0.887</td>
+  <td style="text-align:right">0.813</td>
+</tr>
+<tr>
+  <td>Pepper,_bell___healthy</td>
+  <td style="text-align:right">1478</td>
+  <td style="text-align:right">1478</td>
+  <td style="text-align:right">1034</td>
+  <td style="text-align:right">222</td>
+  <td style="text-align:right">222</td>
+  <td style="text-align:right">0.809</td>
+  <td style="text-align:right">0.878</td>
+  <td style="text-align:right">0.842</td>
+</tr>
+<tr>
+  <td>Potato___Early_blight</td>
+  <td style="text-align:right">1000</td>
+  <td style="text-align:right">1000</td>
+  <td style="text-align:right">700</td>
+  <td style="text-align:right">150</td>
+  <td style="text-align:right">150</td>
+  <td style="text-align:right">0.916</td>
+  <td style="text-align:right">0.940</td>
+  <td style="text-align:right">0.928</td>
+</tr>
+<tr>
+  <td>Potato___Late_blight</td>
+  <td style="text-align:right">1000</td>
+  <td style="text-align:right">1000</td>
+  <td style="text-align:right">700</td>
+  <td style="text-align:right">150</td>
+  <td style="text-align:right">150</td>
+  <td style="text-align:right">0.804</td>
+  <td style="text-align:right">0.793</td>
+  <td style="text-align:right">0.799</td>
+</tr>
+<tr>
+  <td>Potato___healthy</td>
+  <td style="text-align:right">152</td>
+  <td style="text-align:right">152</td>
+  <td style="text-align:right">106</td>
+  <td style="text-align:right">23</td>
+  <td style="text-align:right">23</td>
+  <td style="text-align:right">0.417</td>
+  <td style="text-align:right">0.870</td>
+  <td style="text-align:right">0.563</td>
+</tr>
+<tr>
+  <td>Raspberry___healthy</td>
+  <td style="text-align:right">371</td>
+  <td style="text-align:right">371</td>
+  <td style="text-align:right">260</td>
+  <td style="text-align:right">55</td>
+  <td style="text-align:right">56</td>
+  <td style="text-align:right">0.893</td>
+  <td style="text-align:right">0.893</td>
+  <td style="text-align:right">0.893</td>
+</tr>
+<tr>
+  <td>Soybean___healthy</td>
+  <td style="text-align:right">5090</td>
+  <td style="text-align:right">5090</td>
+  <td style="text-align:right">3563</td>
+  <td style="text-align:right">763</td>
+  <td style="text-align:right">764</td>
+  <td style="text-align:right">0.957</td>
+  <td style="text-align:right">0.910</td>
+  <td style="text-align:right">0.933</td>
+</tr>
+<tr>
+  <td>Squash___Powdery_mildew</td>
+  <td style="text-align:right">1835</td>
+  <td style="text-align:right">1835</td>
+  <td style="text-align:right">1285</td>
+  <td style="text-align:right">275</td>
+  <td style="text-align:right">275</td>
+  <td style="text-align:right">0.969</td>
+  <td style="text-align:right">0.920</td>
+  <td style="text-align:right">0.944</td>
+</tr>
+<tr>
+  <td>Strawberry___Leaf_scorch</td>
+  <td style="text-align:right">1109</td>
+  <td style="text-align:right">1109</td>
+  <td style="text-align:right">776</td>
+  <td style="text-align:right">166</td>
+  <td style="text-align:right">167</td>
+  <td style="text-align:right">0.937</td>
+  <td style="text-align:right">0.982</td>
+  <td style="text-align:right">0.959</td>
+</tr>
+<tr>
+  <td>Strawberry___healthy</td>
+  <td style="text-align:right">456</td>
+  <td style="text-align:right">456</td>
+  <td style="text-align:right">319</td>
+  <td style="text-align:right">68</td>
+  <td style="text-align:right">69</td>
+  <td style="text-align:right">0.805</td>
+  <td style="text-align:right">0.899</td>
+  <td style="text-align:right">0.849</td>
+</tr>
+<tr>
+  <td>Tomato___Bacterial_spot</td>
+  <td style="text-align:right">2127</td>
+  <td style="text-align:right">2127</td>
+  <td style="text-align:right">1489</td>
+  <td style="text-align:right">319</td>
+  <td style="text-align:right">319</td>
+  <td style="text-align:right">0.822</td>
+  <td style="text-align:right">0.737</td>
+  <td style="text-align:right">0.777</td>
+</tr>
+<tr>
+  <td>Tomato___Early_blight</td>
+  <td style="text-align:right">1000</td>
+  <td style="text-align:right">1000</td>
+  <td style="text-align:right">700</td>
+  <td style="text-align:right">150</td>
+  <td style="text-align:right">150</td>
+  <td style="text-align:right">0.417</td>
+  <td style="text-align:right">0.520</td>
+  <td style="text-align:right">0.463</td>
+</tr>
+<tr>
+  <td>Tomato___Late_blight</td>
+  <td style="text-align:right">1909</td>
+  <td style="text-align:right">1901</td>
+  <td style="text-align:right">1331</td>
+  <td style="text-align:right">285</td>
+  <td style="text-align:right">285</td>
+  <td style="text-align:right">0.768</td>
+  <td style="text-align:right">0.628</td>
+  <td style="text-align:right">0.691</td>
+</tr>
+<tr>
+  <td>Tomato___Leaf_Mold</td>
+  <td style="text-align:right">952</td>
+  <td style="text-align:right">952</td>
+  <td style="text-align:right">666</td>
+  <td style="text-align:right">143</td>
+  <td style="text-align:right">143</td>
+  <td style="text-align:right">0.572</td>
+  <td style="text-align:right">0.692</td>
+  <td style="text-align:right">0.627</td>
+</tr>
+<tr>
+  <td>Tomato___Septoria_leaf_spot</td>
+  <td style="text-align:right">1771</td>
+  <td style="text-align:right">1771</td>
+  <td style="text-align:right">1240</td>
+  <td style="text-align:right">265</td>
+  <td style="text-align:right">266</td>
+  <td style="text-align:right">0.763</td>
+  <td style="text-align:right">0.485</td>
+  <td style="text-align:right">0.593</td>
+</tr>
+<tr>
+  <td>Tomato___Spider_mites Two-spotted_spider_mite</td>
+  <td style="text-align:right">1676</td>
+  <td style="text-align:right">1676</td>
+  <td style="text-align:right">1173</td>
+  <td style="text-align:right">251</td>
+  <td style="text-align:right">252</td>
+  <td style="text-align:right">0.654</td>
+  <td style="text-align:right">0.802</td>
+  <td style="text-align:right">0.720</td>
+</tr>
+<tr>
+  <td>Tomato___Target_Spot</td>
+  <td style="text-align:right">1404</td>
+  <td style="text-align:right">1404</td>
+  <td style="text-align:right">983</td>
+  <td style="text-align:right">210</td>
+  <td style="text-align:right">211</td>
+  <td style="text-align:right">0.800</td>
+  <td style="text-align:right">0.550</td>
+  <td style="text-align:right">0.652</td>
+</tr>
+<tr>
+  <td>Tomato___Tomato_Yellow_Leaf_Curl_Virus</td>
+  <td style="text-align:right">5357</td>
+  <td style="text-align:right">5357</td>
+  <td style="text-align:right">3750</td>
+  <td style="text-align:right">803</td>
+  <td style="text-align:right">804</td>
+  <td style="text-align:right">0.914</td>
+  <td style="text-align:right">0.930</td>
+  <td style="text-align:right">0.922</td>
+</tr>
+<tr>
+  <td>Tomato___Tomato_mosaic_virus</td>
+  <td style="text-align:right">373</td>
+  <td style="text-align:right">373</td>
+  <td style="text-align:right">261</td>
+  <td style="text-align:right">56</td>
+  <td style="text-align:right">56</td>
+  <td style="text-align:right">0.505</td>
+  <td style="text-align:right">0.893</td>
+  <td style="text-align:right">0.645</td>
+</tr>
+<tr>
+  <td>Tomato___healthy</td>
+  <td style="text-align:right">1591</td>
+  <td style="text-align:right">1585</td>
+  <td style="text-align:right">1109</td>
+  <td style="text-align:right">238</td>
+  <td style="text-align:right">238</td>
+  <td style="text-align:right">0.943</td>
+  <td style="text-align:right">0.908</td>
+  <td style="text-align:right">0.925</td>
+</tr>
+</tbody>
+</table>
+<div class="page-break"></div>
+
+<h2>4. Representative images and preprocessing</h2>
+<p>Figure 1 shows one training example from each class. The data are centered leaf photographs on relatively plain backgrounds. We resized RGB images to 64×64 pixels, converted them to tensors, and normalized channels with ImageNet means (0.485, 0.456, 0.406) and standard deviations (0.229, 0.224, 0.225). Evaluation used resizing and normalization only.</p>
+<p><img src="../results/plantvillage/representative_examples.png" alt="One representative training image per class" /></p>
+<p>Training-only augmentation used horizontal flips, vertical flips, and rotations up to ±15°. Leaves can be viewed in varying orientations, so these transformations are plausible. Validation and test images were never augmented. Resizing to 64×64 is a compute-driven compromise and may remove small visual disease cues.</p>
+<h2>5. Models and transfer learning</h2>
+<ol>
+<li><strong>Custom CNN:</strong> four convolutional blocks with batch normalization, ReLU, max pooling, and adaptive average pooling, followed by a dropout layer and 38-class output. This is the from-scratch baseline.</li>
+<li><strong>ResNet-18:</strong> residual CNN initialized with torchvision <code>ResNet18_Weights.DEFAULT</code> (ImageNet-1K V1). The final fully connected layer was replaced with a 38-class layer; the network was fine-tuned end to end.</li>
+<li><strong>MobileNetV3 Small:</strong> mobile inverted-bottleneck CNN initialized with torchvision <code>MobileNet_V3_Small_Weights.DEFAULT</code> (ImageNet-1K V1). The final classifier layer was replaced and the network was fine-tuned end to end.</li>
+</ol>
+<p>The pretrained weights were downloaded from the official torchvision model releases. The custom CNN, ResNet, and MobileNet represent three different architecture families, and both pretrained models satisfy the transfer-learning requirement.</p>
+<div class="page-break"></div>
+
+<h2>6. Experimental setup and reproducibility</h2>
+<p>All models used the same seeded split and the same deterministic class-stratified 10% sample of its training partition: 3,801 of 37,998 available training images. The 8,136 validation images and 8,150 test images were used in full for every model. This reduced training sample was necessary because the available environment has no CUDA GPU; it limits the strength of conclusions and is a reason to repeat the experiment on GPU with the full training split.</p>
+<table>
+<thead>
+<tr>
+  <th>Setting</th>
+  <th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Random seed</td>
+  <td>42</td>
+</tr>
+<tr>
+  <td>Input</td>
+  <td>RGB, 64×64</td>
+</tr>
+<tr>
+  <td>Batch size</td>
+  <td>128; no gradient accumulation</td>
+</tr>
+<tr>
+  <td>Epochs</td>
+  <td>5 maximum per model; validation-loss early stopping patience 2 (not triggered)</td>
+</tr>
+<tr>
+  <td>Optimizer</td>
+  <td>AdamW; weight decay 0.0001</td>
+</tr>
+<tr>
+  <td>Learning rates</td>
+  <td>Custom CNN 0.001; ResNet-18 and MobileNetV3 0.0001</td>
+</tr>
+<tr>
+  <td>Schedule</td>
+  <td>ReduceLROnPlateau on validation loss; factor 0.5, patience 1</td>
+</tr>
+<tr>
+  <td>Loss</td>
+  <td>Class-weighted cross-entropy</td>
+</tr>
+<tr>
+  <td>Augmentation</td>
+  <td>Training-only horizontal/vertical flip and ±15° rotation</td>
+</tr>
+<tr>
+  <td>Software</td>
+  <td>Python 3.14.4; PyTorch 2.14.1+cpu; torchvision 0.29.1+cpu</td>
+</tr>
+<tr>
+  <td>Hardware</td>
+  <td>AMD Ryzen 7 5700U CPU, 16 logical CPUs; no GPU; 7.1 GiB system memory</td>
+</tr>
+</tbody>
+</table>
+<p>The same setup was used for each model; learning rates differed to suit random initialization versus pretrained fine-tuning. Checkpoints were selected using validation loss. Results and exact software settings are saved under <code>results/plantvillage/</code>.</p>
+<h2>7. Results</h2>
+<p>All metrics below are from the same held-out test split. Macro metrics give each of the 38 classes equal weight, making them informative under imbalance.</p>
+<table>
+<thead>
+<tr>
+  <th>Model</th>
+  <th style="text-align:right">Test accuracy</th>
+  <th style="text-align:right">Macro precision</th>
+  <th style="text-align:right">Macro recall</th>
+  <th style="text-align:right">Macro F1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>custom_cnn</td>
+  <td style="text-align:right">0.638</td>
+  <td style="text-align:right">0.625</td>
+  <td style="text-align:right">0.608</td>
+  <td style="text-align:right">0.549</td>
+</tr>
+<tr>
+  <td>resnet18</td>
+  <td style="text-align:right">0.851</td>
+  <td style="text-align:right">0.804</td>
+  <td style="text-align:right">0.832</td>
+  <td style="text-align:right">0.811</td>
+</tr>
+<tr>
+  <td>mobilenet_v3_small</td>
+  <td style="text-align:right">0.383</td>
+  <td style="text-align:right">0.370</td>
+  <td style="text-align:right">0.363</td>
+  <td style="text-align:right">0.324</td>
+</tr>
+</tbody>
+</table>
+<p>ResNet-18 was the strongest model in this run at 85.1% accuracy and 0.811 macro F1. The custom CNN reached 63.8% accuracy but lower macro F1 (0.549). MobileNetV3 Small reached 38.3% accuracy and 0.324 macro F1 after five epochs. It was still improving at the final epoch, so this comparison reflects the specified short CPU run rather than each architecture's maximum achievable performance.</p>
+<div class="page-break"></div>
+
+<h2>8. Learning curves and per-class performance</h2>
+<p>Figure 2 contains training loss, validation loss, and validation accuracy for each model. Training and validation loss decreased in this run. The best checkpoint for each model was saved according to validation loss; the separate test set was not used to select an epoch.</p>
+<p><img src="../results/plantvillage/custom_cnn/learning_curves.png" alt="Custom CNN learning curves" /></p>
+<p><img src="../results/plantvillage/resnet18/learning_curves.png" alt="ResNet-18 learning curves" /></p>
+<p><img src="../results/plantvillage/mobilenet_v3_small/learning_curves.png" alt="MobileNetV3 Small learning curves" /></p>
+<p>The complete per-class precision, recall, and F1 reports for every model are stored in each model's <code>metrics.json</code>; the ResNet-18 per-class table is in <code>per_class_metrics.csv</code>. ResNet-18's strongest class was <code>Corn_(maize)___healthy</code> (F1 0.986); its weakest was <code>Tomato___Early_blight</code> (F1 0.463), showing that aggregate accuracy hides difficult categories.</p>
+<div class="page-break"></div>
+
+<h2>9. Confusion matrix and error analysis</h2>
+<p>Figure 3 shows the ResNet-18 confusion matrix. The largest observed off-diagonal counts included similar-looking disease categories:</p>
+<table>
+<thead>
+<tr>
+  <th>True class</th>
+  <th>Predicted class</th>
+  <th style="text-align:right">Count</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Tomato___Target_Spot</td>
+  <td>Tomato___Spider_mites Two-spotted_spider_mite</td>
+  <td style="text-align:right">59</td>
+</tr>
+<tr>
+  <td>Tomato___Septoria_leaf_spot</td>
+  <td>Tomato___Leaf_Mold</td>
+  <td style="text-align:right">43</td>
+</tr>
+<tr>
+  <td>Grape___Esca_(Black_Measles)</td>
+  <td>Grape___Black_rot</td>
+  <td style="text-align:right">40</td>
+</tr>
+<tr>
+  <td>Tomato___Bacterial_spot</td>
+  <td>Tomato___Early_blight</td>
+  <td style="text-align:right">36</td>
+</tr>
+<tr>
+  <td>Corn_(maize)___Northern_Leaf_Blight</td>
+  <td>Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot</td>
+  <td style="text-align:right">35</td>
+</tr>
+<tr>
+  <td>Tomato___Late_blight</td>
+  <td>Tomato___Early_blight</td>
+  <td style="text-align:right">25</td>
+</tr>
+<tr>
+  <td>Corn_(maize)___Cercospora_leaf_spot Gray_leaf_spot</td>
+  <td>Corn_(maize)___Northern_Leaf_Blight</td>
+  <td style="text-align:right">19</td>
+</tr>
+<tr>
+  <td>Tomato___Early_blight</td>
+  <td>Tomato___Late_blight</td>
+  <td style="text-align:right">18</td>
+</tr>
+</tbody>
+</table>
+<p>Confusions between tomato leaf conditions, grape diseases, and corn leaf spots are plausible because these diseases can share visible color and lesion patterns, especially at 64×64 resolution. Errors between crop species can also occur when the model relies on leaf shape or background rather than disease symptoms. This is an interpretation of the predictions, not a verified diagnosis of the cause.</p>
+<p><img src="../results/plantvillage/resnet18/confusion_matrix.png" alt="ResNet-18 confusion matrix" /></p>
+<p>Figure 4 shows six correct and six incorrect held-out predictions from ResNet-18 with their true and predicted labels. Per-image predictions are also saved in <code>resnet18/test_predictions.csv</code> for follow-up review.</p>
+<p><img src="../results/plantvillage/correct_and_incorrect_examples.png" alt="Correct and incorrect held-out predictions" /></p>
+<h2>10. Limitations and conclusion</h2>
+<p>This experiment has four main limitations. First, only 10% of the training split was used because this machine is CPU-only; MobileNetV3 was still improving at epoch five. Second, 64×64 resizing may obscure small lesions. Third, PlantVillage images were collected under controlled conditions, so performance may drop on field photographs with varied lighting, backgrounds, and camera devices. Fourth, the local archive's original mirror and exact licence were not retained, and class-folder labels were not independently checked by a plant pathologist. The near-duplicate grouping threshold also remains a heuristic.</p>
+<p>Within these constraints, ResNet-18 is the recommended model for this run because it achieved the best held-out accuracy and macro F1. It should be treated as a promising benchmark result, not a deployable plant-health diagnostic. A stronger follow-up should confirm the dataset provenance and licence, train on all available training images with a GPU, use higher input resolution, inspect the difficult classes with a domain expert, and evaluate on an independent field-image dataset.</p>
+<h2>References</h2>
+<ol>
+<li>Hughes, D. P., &amp; Salathé, M. (2015). <em>An open access repository of images on plant health to enable the development of mobile disease diagnostics</em>. arXiv:1511.08060.</li>
+<li>Mohanty, S. P., Hughes, D. P., &amp; Salathé, M. (2016). Using Deep Learning for Image-Based Plant Disease Detection. <em>Frontiers in Plant Science</em>, 7, 1419. https://doi.org/10.3389/fpls.2016.01419</li>
+<li>PlantVillage dataset repository. https://github.com/spMohanty/PlantVillage-Dataset</li>
+<li>Kaggle. PlantVillage Dataset listing and current licence information. https://www.kaggle.com/datasets/abdallahalidev/plantvillage-dataset</li>
+<li>PyTorch Torchvision model documentation: ResNet-18 and MobileNetV3 Small weight variants. https://docs.pytorch.org/vision/stable/models.html</li>
+</ol>
+<p><strong>Submission check:</strong> Add the three group-member names and confirm the precise dataset source/licence for the local archive before final submission.</p>
+</body></html>

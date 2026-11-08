@@ -1,0 +1,37 @@
+# Exclude the portfolio
+/portfolio/
+
+# Exclude datasets and split images
+/data/plantvillage dataset/
+/data/legacy_splits/
+/data/splits/**/train/
+/data/splits/**/val/
+/data/splits/**/test/
+/data/external/plantdoc/PlantDoc-Dataset-master/
+/data/user_feedback/
+
+# Exclude large model files and caches; keep the LeafLens inference checkpoint
+/models/torch_cache/
+*.gguf
+*.pt
+!results/plantvillage_full/color/resnet18/best.pt
+*.pth
+
+# Exclude environments, generated files, and local secrets
+.venv/
+app/web/node_modules/
+__pycache__/
+*.py[cod]
+*.log
+.env
+.env.*
+!.env.example
+.aws/
+.codex/
+.agents/
+submission/ITRI626_Submission_Package.zip
+
+/data/external/plantdoc/plantdoc-dataset.zip
+/submission/
+
+/data/splits/plantvillage_all_modalities_audited/manifest.csv

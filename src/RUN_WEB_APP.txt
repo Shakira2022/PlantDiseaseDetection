@@ -1,0 +1,24 @@
+Run the Web App
+===============
+
+Open two terminals from the project root.
+
+Backend (Python) — Terminal 1:
+
+    cd app/api
+    MPLCONFIGDIR=/tmp/plantvillage_mpl_cache python main.py
+Keep this terminal running. The API runs at:
+
+    http://localhost:8000
+
+Frontend — Terminal 2:
+
+    cd app/web
+    npm run dev
+
+Then open the address printed in the terminal, normally:
+
+    http://localhost:5173
+
+Press Ctrl+C to stop the web app.
+
